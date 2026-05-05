@@ -15,7 +15,7 @@ Then open **http://localhost:8080**
 
 ## Exercises
 
-20 exercises across 4 difficulty levels: beginner → intermediate → advanced → expert.
+24 exercises across 4 difficulty levels: beginner → intermediate → advanced → expert.
 
 ## Rebuilding the frontend (optional)
 
