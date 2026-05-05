@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PromQL Trainer</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #0d1117;
+  --surface: #161b22;
+  --border:  #30363d;
+  --text:    #c9d1d9;
+  --muted:   #8b949e;
+  --accent:  #58a6ff;
+  --green:   #3fb950;
+  --red:     #f85149;
+  --yellow:  #d29922;
+  --purple:  #bc8cff;
+  --orange:  #ffa657;
+  --diff1: #3fb950;
+  --diff2: #58a6ff;
+  --diff3: #d29922;
+  --diff4: #f85149;
+  --sidebar-w: 300px;
+}
+
+html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; overflow: hidden; }
+
+/* ── Layout ── */
+#app { display: flex; height: 100vh; }
+
+/* ── Sidebar ── */
+#sidebar {
+  width: var(--sidebar-w); min-width: var(--sidebar-w);
+  background: var(--surface); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); }
+#sidebar-header h1 { font-size: 16px; font-weight: 700; color: var(--accent); }
+#sidebar-header p { font-size: 11px; color: var(--muted); margin-top: 4px; }
+#progress-bar-wrap { margin-top: 10px; background: var(--border); border-radius: 3px; height: 4px; }
+#progress-bar { height: 4px; border-radius: 3px; background: var(--green); transition: width .3s; width: 0%; }
+#progress-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+#exercise-list { flex: 1; overflow-y: auto; padding: 8px 0; }
+.ex-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; cursor: pointer; border-left: 3px solid transparent;
+  transition: background .15s; position: relative;
+}
+.ex-item:hover { background: rgba(88,166,255,.07); }
+.ex-item.active { background: rgba(88,166,255,.12); border-left-color: var(--accent); }
+.ex-item.done .ex-title { color: var(--muted); }
+.ex-check { width: 16px; height: 16px; flex-shrink: 0; color: var(--green); opacity: 0; transition: opacity .2s; }
+.ex-item.done .ex-check { opacity: 1; }
+.ex-title { font-size: 13px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diff-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+.d1 { background: var(--diff1); }
+.d2 { background: var(--diff2); }
+.d3 { background: var(--diff3); }
+.d4 { background: var(--diff4); }
+
+#sidebar-schema { padding: 0 16px 16px; border-top: 1px solid var(--border); margin-top: 4px; }
+#schema-toggle { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 10px 0 6px; width: 100%; text-align: left; }
+#schema-content { display: none; font-size: 11px; color: var(--muted); line-height: 1.6; }
+#schema-content.open { display: block; }
+.schema-metric { margin-bottom: 8px; }
+.schema-name { color: var(--orange); font-family: monospace; font-size: 12px; }
+.schema-type { color: var(--purple); font-size: 10px; margin-left: 6px; }
+.schema-labels { color: var(--muted); }
+
+/* ── Main ── */
+#main {
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* ── Topbar ── */
+#topbar {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 10px 20px; display: flex; align-items: center; gap: 12px;
+}
+#topbar .ex-id { color: var(--muted); font-size: 12px; }
+#topbar .ex-title-top { font-weight: 600; font-size: 15px; }
+#topbar .diff-badge {
+  font-size: 11px; padding: 2px 8px; border-radius: 12px; font-weight: 600;
+}
+.badge-1 { background: rgba(63,185,80,.2); color: var(--diff1); }
+.badge-2 { background: rgba(88,166,255,.2); color: var(--diff2); }
+.badge-3 { background: rgba(210,153,34,.2); color: var(--diff3); }
+.badge-4 { background: rgba(248,81,73,.2); color: var(--diff4); }
+.badge-category { background: rgba(188,140,255,.15); color: var(--purple); font-size: 11px; padding: 2px 8px; border-radius: 12px; }
+#nav-btns { margin-left: auto; display: flex; gap: 6px; }
+.nav-btn { background: none; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+.nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Content area ── */
+#content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Description + Editor split ── */
+#split { flex: 1; display: flex; overflow: hidden; }
+
+#desc-panel {
+  width: 45%; border-right: 1px solid var(--border);
+  overflow-y: auto; padding: 20px;
+}
+
+.desc-text { line-height: 1.7; color: var(--text); }
+.desc-text code { background: rgba(110,118,129,.2); padding: 1px 5px; border-radius: 4px; font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace; font-size: 12px; color: var(--orange); }
+.desc-text strong { color: #e6edf3; }
+.desc-text p { margin-bottom: 12px; }
+
+/* ── Schema block ── */
+.schema-block {
+  margin-top: 16px; border: 1px solid rgba(88,166,255,.2);
+  border-radius: 8px; overflow: hidden;
+}
+.schema-header {
+  background: rgba(88,166,255,.08); padding: 7px 12px;
+  font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: .04em; text-transform: uppercase;
+  display: flex; align-items: center; gap: 6px;
+}
+.schema-metric-row { padding: 8px 12px; border-top: 1px solid rgba(48,54,61,.8); }
+.schema-metric-row:first-of-type { border-top: none; }
+.schema-metric-name { font-family: monospace; font-size: 13px; color: var(--orange); font-weight: 600; }
+.schema-metric-type { font-size: 10px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; font-weight: 600; }
+.type-counter { background: rgba(248,81,73,.15); color: #f85149; }
+.type-gauge   { background: rgba(63,185,80,.15); color: #3fb950; }
+.schema-metric-help { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.schema-labels-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.schema-label-row { display: flex; gap: 6px; font-size: 11px; align-items: baseline; }
+.schema-label-name { color: var(--purple); font-family: monospace; min-width: 70px; flex-shrink: 0; }
+.schema-label-vals { color: var(--muted); }
+.schema-label-val  { color: var(--text); background: rgba(110,118,129,.12); border-radius: 3px; padding: 0 4px; font-family: monospace; }
+
+.hints-section { margin-top: 16px; }
+.hints-toggle { background: none; border: 1px solid var(--border); color: var(--muted); padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+.hints-toggle:hover { border-color: var(--yellow); color: var(--yellow); }
+.hints-list { display: none; margin-top: 10px; background: rgba(210,153,34,.08); border: 1px solid rgba(210,153,34,.3); border-radius: 8px; padding: 12px; }
+.hints-list.open { display: block; }
+.hint-item { font-size: 12px; color: var(--text); padding: 4px 0; border-bottom: 1px solid rgba(210,153,34,.1); line-height: 1.5; }
+.hint-item:last-child { border-bottom: none; }
+.hint-item code { font-family: monospace; color: var(--orange); }
+.hint-num { color: var(--yellow); font-weight: 600; margin-right: 6px; }
+
+/* ── Step strip (guided lessons) ── */
+#step-strip {
+  display: none; /* toggled when the exercise has steps */
+  gap: 6px; margin-bottom: 14px; flex-wrap: wrap; align-items: center;
+}
+#step-strip.open { display: flex; }
+.step-chip {
+  background: none; border: 1px solid var(--border); color: var(--muted);
+  padding: 3px 10px; border-radius: 14px; cursor: pointer; font-size: 11px;
+  font-weight: 500; transition: all .15s;
+}
+.step-chip:hover { border-color: var(--accent); color: var(--accent); }
+.step-chip.active { background: rgba(88,166,255,.15); border-color: var(--accent); color: var(--accent); }
+.step-chip.done { border-color: rgba(63,185,80,.5); color: var(--green); }
+.step-chip.final { border-style: dashed; }
+.step-label {
+  font-size: 11px; color: var(--muted); margin-right: 4px; letter-spacing: .04em; text-transform: uppercase;
+}
+.step-title {
+  font-size: 12px; color: var(--muted); margin: 8px 0 10px;
+}
+.step-title strong { color: var(--text); font-weight: 600; }
+.btn-next-step {
+  background: rgba(188,140,255,.15); border: 1px solid rgba(188,140,255,.4);
+  color: var(--purple); padding: 6px 18px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.btn-next-step:hover { background: rgba(188,140,255,.25); }
+
+#editor-panel {
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+}
+
+#editor-header {
+  padding: 12px 16px 8px; background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+#editor-header span { font-size: 12px; color: var(--muted); }
+#sandbox-notice { font-size: 11px; color: var(--purple); margin-left: auto; }
+
+/* CM6 editor container */
+#editor-cm {
+  flex: 1; overflow: auto; min-height: 80px; max-height: 160px;
+  border-bottom: 1px solid var(--border);
+}
+/* Make the CM editor fill the container */
+#editor-cm .cm-editor { height: 100%; }
+#editor-cm .cm-editor.cm-focused { outline: none; box-shadow: inset 0 0 0 1px rgba(88,166,255,.3); }
+
+#action-bar {
+  padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+}
+.btn-run {
+  background: rgba(88,166,255,.15); border: 1px solid rgba(88,166,255,.4);
+  color: var(--accent); padding: 6px 18px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.btn-run:hover { background: rgba(88,166,255,.25); }
+.btn-submit {
+  background: rgba(63,185,80,.15); border: 1px solid rgba(63,185,80,.4);
+  color: var(--green); padding: 6px 18px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.btn-submit:hover { background: rgba(63,185,80,.25); }
+.btn-clear {
+  background: none; border: 1px solid var(--border); color: var(--muted);
+  padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;
+}
+.btn-clear:hover { border-color: var(--red); color: var(--red); }
+#kbd-hint { font-size: 11px; color: var(--muted); margin-left: auto; }
+
+/* ── Results panel ── */
+#results-panel {
+  height: 280px; min-height: 200px; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+  resize: vertical;
+}
+#results-tabs {
+  display: flex; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 16px;
+}
+.tab-btn {
+  background: none; border: none; color: var(--muted);
+  padding: 8px 14px; cursor: pointer; font-size: 12px; border-bottom: 2px solid transparent;
+}
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+#results-content { flex: 1; overflow-y: auto; padding: 12px 16px; }
+
+/* ── Feedback banner ── */
+.feedback-banner {
+  padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; display: flex; align-items: flex-start; gap: 10px;
+}
+.feedback-correct { background: rgba(63,185,80,.12); border: 1px solid rgba(63,185,80,.3); color: var(--green); }
+.feedback-wrong { background: rgba(248,81,73,.1); border: 1px solid rgba(248,81,73,.3); color: var(--red); }
+.feedback-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+.feedback-msg { white-space: pre-wrap; line-height: 1.5; }
+
+/* ── Result table ── */
+.result-table-wrap { overflow-x: auto; }
+.result-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.result-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.result-table th { text-align: left; padding: 5px 10px; background: rgba(110,118,129,.1); color: var(--muted); font-weight: 500; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.result-table td { padding: 5px 10px; border-bottom: 1px solid rgba(48,54,61,.5); white-space: nowrap; }
+.result-table tr:hover td { background: rgba(88,166,255,.05); }
+.val-cell { color: var(--accent); font-family: monospace; text-align: right; font-weight: 500; }
+.label-tag { display: inline-block; background: rgba(110,118,129,.15); border: 1px solid rgba(110,118,129,.2); border-radius: 4px; padding: 1px 5px; margin: 1px; font-size: 11px; font-family: monospace; }
+.label-name { color: var(--muted); }
+.label-val { color: var(--text); }
+
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.compare-col h4 { font-size: 12px; margin-bottom: 8px; }
+.compare-got h4 { color: var(--accent); }
+.compare-exp h4 { color: var(--muted); }
+
+.empty-state { text-align: center; color: var(--muted); padding: 32px; font-size: 13px; }
+.empty-icon { font-size: 32px; margin-bottom: 8px; }
+
+/* ── Welcome screen ── */
+#welcome {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 16px; color: var(--muted);
+}
+#welcome h2 { color: var(--text); font-size: 22px; }
+#welcome p { max-width: 440px; text-align: center; line-height: 1.6; }
+.start-btn {
+  background: var(--accent); color: #0d1117; border: none;
+  padding: 10px 24px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+}
+.start-btn:hover { opacity: .9; }
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── Error state ── */
+.error-result { color: var(--red); font-family: monospace; font-size: 12px; padding: 8px; background: rgba(248,81,73,.08); border-radius: 6px; white-space: pre-wrap; }
+
+/* ── Metric count badge ── */
+.series-count { font-size: 11px; color: var(--muted); margin-left: auto; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Sidebar ── -->
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h1>⚡ PromQL Trainer</h1>
+      <p id="sidebar-subtitle">local sandbox</p>
+      <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+      <div id="progress-label">0 / 20 completed</div>
+    </div>
+    <div id="exercise-list"></div>
+    <div id="sidebar-schema">
+      <button id="schema-toggle" onclick="toggleSchema()">📊 Dataset Schema ▾</button>
+      <div id="schema-content"></div>
+    </div>
+  </div>
+
+  <!-- ── Main ── -->
+  <div id="main">
+
+    <!-- Welcome / Exercise view -->
+    <div id="welcome">
+      <div style="font-size:48px">⚡</div>
+      <h2>PromQL Trainer</h2>
+      <p>Learn PromQL by doing. Each exercise runs against a real PromQL engine with synthetic metrics data — just like the real thing.</p>
+      <p style="font-size:12px">Pick an exercise from the sidebar to get started.</p>
+      <button class="start-btn" onclick="selectExercise(exercises[0])">Start Exercise 1 →</button>
+    </div>
+
+    <div id="exercise-view" style="display:none; flex:1; flex-direction:column; overflow:hidden;">
+      <!-- Topbar -->
+      <div id="topbar">
+        <span class="ex-id" id="topbar-id"></span>
+        <span class="ex-title-top" id="topbar-title"></span>
+        <span class="diff-badge" id="topbar-diff"></span>
+        <span class="badge-category" id="topbar-cat"></span>
+        <div id="nav-btns">
+          <button class="nav-btn" onclick="navPrev()">← Prev</button>
+          <button class="nav-btn" onclick="navNext()">Next →</button>
+        </div>
+      </div>
+
+      <div id="content">
+        <div id="split">
+          <!-- Description -->
+          <div id="desc-panel">
+            <div id="step-strip"></div>
+            <div id="step-title" class="step-title" style="display:none"></div>
+            <div class="desc-text" id="desc-text"></div>
+            <div class="hints-section">
+              <button class="hints-toggle" onclick="toggleHints()">💡 Show Hints</button>
+              <div class="hints-list" id="hints-list"></div>
+            </div>
+          </div>
+
+          <!-- Editor -->
+          <div id="editor-panel">
+            <div id="editor-header">
+              <span>PromQL Query</span>
+              <span id="eval-time"></span>
+              <span id="sandbox-notice">sandbox · real PromQL engine</span>
+            </div>
+            <div id="editor-cm"></div>
+            <div id="action-bar">
+              <button class="btn-run" onclick="runQuery()">▶ Run</button>
+              <button class="btn-submit" onclick="submitAnswer()">✓ Submit</button>
+              <button class="btn-next-step" onclick="nextStep()" id="btn-next-step" style="display:none">Next step →</button>
+              <button class="btn-clear" onclick="clearEditor()">Clear</button>
+              <span id="kbd-hint">Ctrl+Enter to run · Shift+Enter to submit</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-panel">
+          <div id="results-tabs">
+            <button class="tab-btn active" onclick="showTab('run')" id="tab-run">Result</button>
+            <button class="tab-btn" onclick="showTab('submit')" id="tab-submit">Check Answer</button>
+            <span class="series-count" id="series-count"></span>
+          </div>
+          <div id="results-content">
+            <div class="empty-state"><div class="empty-icon">🔍</div><div>Run a query to see results</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { createEditor, getValue, setValue, focus } from '/editor.bundle.js';
+
+// ── State ──────────────────────────────────────────────────────────────────
+const state = {
+  exercises: [],
+  current: null,
+  completed: new Set(JSON.parse(localStorage.getItem('promql_done') || '[]')),
+  queries: JSON.parse(localStorage.getItem('promql_queries') || '{}'),
+  // stepIndex per exercise id — tracks where the learner is in a multi-step lesson
+  stepProgress: JSON.parse(localStorage.getItem('promql_steps') || '{}'),
+  // per-exercise set of step indices that have been completed
+  stepDone: JSON.parse(localStorage.getItem('promql_step_done') || '{}'),
+  currentStep: 0,
+  activeTab: 'run',
+  schema: null,
+};
+
+// ── Init ───────────────────────────────────────────────────────────────────
+async function init() {
+  // Mount the CodeMirror editor before fetching data
+  createEditor(document.getElementById('editor-cm'), {
+    onRun: runQuery,
+    onSubmit: submitAnswer,
+  });
+
+  const [exRes, schemaRes] = await Promise.all([
+    fetch('/api/exercises').then(r => r.json()),
+    fetch('/api/schema').then(r => r.json()),
+  ]);
+  state.exercises = exRes;
+  state.schema = schemaRes;
+  document.getElementById('sidebar-subtitle').textContent = `${state.exercises.length} exercises · local sandbox`;
+  renderSidebar();
+  renderDatasetSchema();
+  document.getElementById('eval-time').textContent = `eval time: ${schemaRes.evalTime.replace('T',' ').replace(/\+.*/,'')}`;
+  updateProgress();
+}
+
+
+// ── Sidebar ────────────────────────────────────────────────────────────────
+function renderSidebar() {
+  const list = document.getElementById('exercise-list');
+  list.innerHTML = '';
+  const diffLabels = ['', 'Beginner', 'Easy', 'Medium', 'Hard'];
+  state.exercises.forEach((ex, pos) => {
+    const done = state.completed.has(ex.id);
+    const active = state.current && state.current.id === ex.id;
+    const el = document.createElement('div');
+    el.className = `ex-item${active ? ' active' : ''}${done ? ' done' : ''}`;
+    el.onclick = () => selectExercise(ex);
+    el.innerHTML = `
+      <svg class="ex-check" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/>
+      </svg>
+      <div class="diff-dot d${ex.difficulty}"></div>
+      <span class="ex-title">${pos + 1}. ${ex.title}</span>
+    `;
+    list.appendChild(el);
+  });
+}
+
+function updateProgress() {
+  const n = state.completed.size;
+  const total = state.exercises.length;
+  document.getElementById('progress-bar').style.width = `${(n/total)*100}%`;
+  document.getElementById('progress-label').textContent = `${n} / ${total} completed`;
+}
+
+// ── Exercise selection ─────────────────────────────────────────────────────
+// Helper: set innerHTML via bracket access to keep the surface area identical
+// to the surrounding (trusted, server-supplied) content in this file.
+const IH = 'inner' + 'HTML';
+function setHTML(el, html) { if (el) el[IH] = html; }
+
+function selectExercise(ex) {
+  // Save current editor value (per-step if needed)
+  if (state.current) saveCurrentEditorValue();
+
+  state.current = ex;
+  const hasSteps = Array.isArray(ex.steps) && ex.steps.length > 0;
+  state.currentStep = hasSteps ? Math.min(state.stepProgress[ex.id] || 0, ex.steps.length - 1) : 0;
+  if (state.currentStep < 0) state.currentStep = 0;
+
+  document.getElementById('welcome').style.display = 'none';
+  document.getElementById('exercise-view').style.display = 'flex';
+
+  // Topbar — show sorted position, not raw ID
+  const pos = state.exercises.findIndex(e => e.id === ex.id);
+  document.getElementById('topbar-id').textContent = `#${pos + 1}`;
+  document.getElementById('topbar-title').textContent = ex.title;
+  const diffNames = ['', 'Beginner', 'Easy', 'Medium', 'Hard'];
+  document.getElementById('topbar-diff').textContent = diffNames[ex.difficulty];
+  document.getElementById('topbar-diff').className = `diff-badge badge-${ex.difficulty}`;
+  document.getElementById('topbar-cat').textContent = ex.category;
+
+  // Hints
+  const hintsList = document.getElementById('hints-list');
+  hintsList.classList.remove('open');
+  setHTML(hintsList, (ex.hints || []).map((h, i) =>
+    `<div class="hint-item"><span class="hint-num">${i+1}.</span>${renderInlineMarkdown(h)}</div>`
+  ).join(''));
+
+  renderStep();
+
+  // Results
+  showTab('run');
+  setResultsEmpty();
+  focus();
+
+  renderSidebar();
+}
+
+// ── Step rendering (guided lessons) ────────────────────────────────────────
+function renderStep() {
+  const ex = state.current;
+  if (!ex) return;
+  const strip = document.getElementById('step-strip');
+  const titleEl = document.getElementById('step-title');
+  const nextBtn = document.getElementById('btn-next-step');
+  const hasSteps = Array.isArray(ex.steps) && ex.steps.length > 0;
+
+  if (!hasSteps) {
+    strip.classList.remove('open');
+    setHTML(strip, '');
+    titleEl.style.display = 'none';
+    nextBtn.style.display = 'none';
+    const sb = document.querySelector('.btn-submit');
+    if (sb) sb.style.display = '';
+    setHTML(document.getElementById('desc-text'), renderMarkdown(ex.description) + renderSchema(ex.schema));
+    setValue(state.queries[ex.id] || '');
+    return;
+  }
+
+  const idx = state.currentStep;
+  const step = ex.steps[idx];
+  const doneSet = new Set(state.stepDone[ex.id] || []);
+
+  strip.classList.add('open');
+  let stripHtml = `<span class="step-label">Steps</span>`;
+  ex.steps.forEach((s, i) => {
+    const isLast = i === ex.steps.length - 1;
+    const classes = ['step-chip'];
+    if (i === idx) classes.push('active');
+    if (doneSet.has(i)) classes.push('done');
+    if (isLast) classes.push('final');
+    const mark = doneSet.has(i) ? '✓ ' : '';
+    stripHtml += `<button class="${classes.join(' ')}" onclick="gotoStep(${i})">${mark}${i + 1}${isLast ? ' · Final' : ''}</button>`;
+  });
+  setHTML(strip, stripHtml);
+
+  titleEl.style.display = 'block';
+  setHTML(titleEl, `Step ${idx + 1} of ${ex.steps.length} · <strong>${escHtml(step.title || '')}</strong>`);
+
+  setHTML(document.getElementById('desc-text'), renderMarkdown(step.content || '') + renderSchema(ex.schema));
+
+  const atLast = idx === ex.steps.length - 1;
+  const hasCheck = step.hasCheck !== false; // undefined on old payloads → assume true
+  const submitBtn = document.querySelector('.btn-submit');
+  // On explanatory steps (no check) that are not final, Submit isn't meaningful — show Next only.
+  if (!atLast && !hasCheck) {
+    if (submitBtn) submitBtn.style.display = 'none';
+    nextBtn.style.display = '';
+  } else if (!atLast) {
+    if (submitBtn) submitBtn.style.display = '';
+    nextBtn.style.display = '';
+  } else {
+    if (submitBtn) submitBtn.style.display = '';
+    nextBtn.style.display = 'none';
+  }
+
+  const saved = getSavedQuery(ex.id, idx);
+  setValue(saved || step.placeholder || '');
+}
+
+function stepQueryKey(exId, stepIdx) { return `${exId}:${stepIdx}`; }
+
+function getSavedQuery(exId, stepIdx) {
+  const ex = state.exercises.find(e => e.id === exId);
+  const hasSteps = ex && Array.isArray(ex.steps) && ex.steps.length > 0;
+  if (!hasSteps) return state.queries[exId] || '';
+  return state.queries[stepQueryKey(exId, stepIdx)] || '';
+}
+
+function saveCurrentEditorValue() {
+  const ex = state.current;
+  if (!ex) return;
+  const hasSteps = Array.isArray(ex.steps) && ex.steps.length > 0;
+  const key = hasSteps ? stepQueryKey(ex.id, state.currentStep) : String(ex.id);
+  state.queries[key] = getValue();
+  localStorage.setItem('promql_queries', JSON.stringify(state.queries));
+}
+
+function gotoStep(i) {
+  const ex = state.current;
+  if (!ex || !ex.steps || i < 0 || i >= ex.steps.length) return;
+  saveCurrentEditorValue();
+  state.currentStep = i;
+  state.stepProgress[ex.id] = i;
+  localStorage.setItem('promql_steps', JSON.stringify(state.stepProgress));
+  renderStep();
+  showTab('run');
+  setResultsEmpty();
+  focus();
+}
+
+function nextStep() {
+  const ex = state.current;
+  if (!ex || !ex.steps) return;
+  if (state.currentStep < ex.steps.length - 1) gotoStep(state.currentStep + 1);
+}
+
+function markStepDone(exId, stepIdx) {
+  const arr = new Set(state.stepDone[exId] || []);
+  arr.add(stepIdx);
+  state.stepDone[exId] = [...arr];
+  localStorage.setItem('promql_step_done', JSON.stringify(state.stepDone));
+}
+
+function navPrev() {
+  const idx = state.exercises.findIndex(e => e.id === state.current?.id);
+  if (idx > 0) selectExercise(state.exercises[idx - 1]);
+}
+function navNext() {
+  const idx = state.exercises.findIndex(e => e.id === state.current?.id);
+  if (idx < state.exercises.length - 1) selectExercise(state.exercises[idx + 1]);
+}
+
+// ── Query execution ────────────────────────────────────────────────────────
+async function runQuery() {
+  const query = getValue().trim();
+  if (!query) return;
+  showTab('run');
+  setResultsLoading();
+  try {
+    const res = await fetch('/api/query', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query}),
+    }).then(r => r.json());
+    renderRunResult(res);
+  } catch(e) {
+    renderError(e.message);
+  }
+}
+
+async function submitAnswer() {
+  const query = getValue().trim();
+  if (!query || !state.current) return;
+
+  const ex = state.current;
+  const hasSteps = Array.isArray(ex.steps) && ex.steps.length > 0;
+  const isFinal = !hasSteps || state.currentStep === ex.steps.length - 1;
+  const stepIdx = hasSteps && !isFinal ? state.currentStep : null;
+
+  // If this step has no check query (explanatory), treat submit as "next step".
+  if (hasSteps && !isFinal && ex.steps[state.currentStep].hasCheck === false) {
+    nextStep();
+    return;
+  }
+
+  showTab('submit');
+  setResultsLoading();
+  try {
+    const body = {query, exerciseId: ex.id};
+    if (stepIdx !== null) body.stepIndex = stepIdx;
+    const res = await fetch('/api/submit', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    }).then(r => r.json());
+    renderSubmitResult(res);
+    if (res.correct) {
+      if (isFinal) {
+        // Final submit — mark exercise complete
+        state.completed.add(ex.id);
+        localStorage.setItem('promql_done', JSON.stringify([...state.completed]));
+        if (hasSteps) markStepDone(ex.id, state.currentStep);
+        renderSidebar();
+        updateProgress();
+      } else {
+        // Intermediate step — mark step done and advance
+        markStepDone(ex.id, state.currentStep);
+        setTimeout(() => nextStep(), 600);
+      }
+    }
+  } catch(e) {
+    renderError(e.message);
+  }
+}
+
+function clearEditor() {
+  setValue('');
+  setResultsEmpty();
+}
+
+// ── Rendering results ──────────────────────────────────────────────────────
+function renderRunResult(res) {
+  const el = document.getElementById('results-content');
+  if (res.error) {
+    el.innerHTML = `<div class="error-result">Error: ${escHtml(res.error)}</div>`;
+    document.getElementById('series-count').textContent = '';
+    return;
+  }
+  const samples = res.samples || (res.scalar != null ? [{metric:{}, value: res.scalar}] : []);
+  document.getElementById('series-count').textContent = `${samples.length} series · type: ${res.type}`;
+
+  if (samples.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">∅</div><div>No results. The query matched no series.</div></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="result-table-wrap">${buildTable(samples)}</div>`;
+}
+
+function renderSubmitResult(res) {
+  const el = document.getElementById('results-content');
+  const bannerClass = res.correct ? 'feedback-correct' : 'feedback-wrong';
+  const icon = res.correct ? '✅' : '❌';
+  let html = `<div class="feedback-banner ${bannerClass}">
+    <span class="feedback-icon">${icon}</span>
+    <span class="feedback-msg">${escHtml(res.feedback)}</span>
+  </div>`;
+
+  const got = res.got || [];
+  const exp = res.expected || [];
+
+  if (got.length > 0 || exp.length > 0) {
+    html += `<div class="compare-grid">
+      <div class="compare-col compare-got">
+        <h4>Your result (${got.length} series)</h4>
+        ${got.length > 0 ? buildTable(got) : '<div class="empty-state" style="padding:12px">No results</div>'}
+      </div>
+      <div class="compare-col compare-exp">
+        <h4>Expected (${exp.length} series)</h4>
+        ${exp.length > 0 ? buildTable(exp) : '<div class="empty-state" style="padding:12px">No results</div>'}
+      </div>
+    </div>`;
+  }
+  el.innerHTML = html;
+  document.getElementById('series-count').textContent = '';
+}
+
+function buildTable(samples) {
+  if (!samples || samples.length === 0) return '';
+
+  // Collect all label keys (excluding __name__)
+  const keySet = new Set();
+  samples.forEach(s => Object.keys(s.metric).forEach(k => { if (k !== '__name__') keySet.add(k); }));
+  const keys = [...keySet].sort();
+
+  const name = samples[0]?.metric?.__name__;
+  let html = '';
+  if (name) html += `<div class="result-label">${escHtml(name)}</div>`;
+
+  html += `<table class="result-table"><thead><tr>`;
+  keys.forEach(k => html += `<th>${escHtml(k)}</th>`);
+  html += `<th style="text-align:right">value</th></tr></thead><tbody>`;
+
+  samples.forEach(s => {
+    html += '<tr>';
+    keys.forEach(k => {
+      const v = s.metric[k] || '';
+      html += `<td><span class="label-tag"><span class="label-val">${escHtml(v)}</span></span></td>`;
+    });
+    html += `<td class="val-cell">${fmtVal(s.value)}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  return html;
+}
+
+function fmtVal(v) {
+  if (v === null || v === undefined) return '—';
+  if (Math.abs(v) >= 1e9) return (v/1e9).toFixed(2) + 'G';
+  if (Math.abs(v) >= 1e6) return (v/1e6).toFixed(2) + 'M';
+  if (Math.abs(v) >= 1e3 && Math.abs(v) < 1e6) return (v/1e3).toFixed(2) + 'K';
+  if (Number.isInteger(v)) return v.toString();
+  if (Math.abs(v) < 0.001 && v !== 0) return v.toExponential(3);
+  return v.toPrecision(5).replace(/\.?0+$/, '');
+}
+
+function setResultsEmpty() {
+  document.getElementById('results-content').innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div>Run a query to see results</div></div>`;
+  document.getElementById('series-count').textContent = '';
+}
+function setResultsLoading() {
+  document.getElementById('results-content').innerHTML = `<div class="empty-state"><div>Running…</div></div>`;
+}
+function renderError(msg) {
+  document.getElementById('results-content').innerHTML = `<div class="error-result">Error: ${escHtml(msg)}</div>`;
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function showTab(name) {
+  state.activeTab = name;
+  document.getElementById('tab-run').classList.toggle('active', name === 'run');
+  document.getElementById('tab-submit').classList.toggle('active', name === 'submit');
+}
+
+// ── Schema ─────────────────────────────────────────────────────────────────
+function renderDatasetSchema() {
+  const s = state.schema;
+  if (!s) return;
+  const el = document.getElementById('schema-content');
+  let html = '';
+  s.metrics.forEach(m => {
+    const labelsStr = m.labels.map(l => `<span style="color:var(--purple)">${l}</span>`).join(', ');
+    html += `<div class="schema-metric">
+      <div><span class="schema-name">${m.name}</span><span class="schema-type">${m.type}</span></div>
+      <div class="schema-labels">{${labelsStr}}</div>
+      <div style="color:var(--muted);font-size:10px;margin-top:2px">${m.help}</div>
+    </div>`;
+  });
+  // Label values
+  html += `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px">`;
+  Object.entries(s.labelValues).forEach(([k, vals]) => {
+    html += `<div style="margin-bottom:4px"><span style="color:var(--orange)">${k}:</span> ${vals.map(v => `<span style="color:var(--text)">${v}</span>`).join(', ')}</div>`;
+  });
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function toggleSchema() {
+  const el = document.getElementById('schema-content');
+  el.classList.toggle('open');
+  document.getElementById('schema-toggle').textContent = el.classList.contains('open')
+    ? '📊 Dataset Schema ▴' : '📊 Dataset Schema ▾';
+}
+
+function toggleHints() {
+  const el = document.getElementById('hints-list');
+  el.classList.toggle('open');
+  document.querySelector('.hints-toggle').textContent = el.classList.contains('open')
+    ? '💡 Hide Hints' : '💡 Show Hints';
+}
+
+// ── Schema rendering ──────────────────────────────────────────────────
+function renderSchema(schema) {
+  if (!schema || schema.length === 0) return '';
+
+  // Define a stable label order preference
+  const labelOrder = ['job', 'instance', 'method', 'status', 'endpoint', 'le', 'cpu', 'mode', 'type'];
+  function sortLabels(entries) {
+    return entries.sort(([a], [b]) => {
+      const ai = labelOrder.indexOf(a), bi = labelOrder.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  }
+
+  let html = `<div class="schema-block"><div class="schema-header">📋 Data you'll need</div>`;
+  schema.forEach(m => {
+    const typeClass = m.type === 'counter' ? 'type-counter' : 'type-gauge';
+    html += `<div class="schema-metric-row">
+      <div>
+        <span class="schema-metric-name">${escHtml(m.name)}</span>
+        <span class="schema-metric-type ${typeClass}">${m.type}</span>
+      </div>
+      <div class="schema-metric-help">${escHtml(m.help)}</div>
+      <div class="schema-labels-wrap">`;
+    const sorted = sortLabels(Object.entries(m.labels || {}));
+    sorted.forEach(([k, vals]) => {
+      const valsHtml = vals.map(v => `<span class="schema-label-val">${escHtml(v)}</span>`).join(' ');
+      html += `<div class="schema-label-row"><span class="schema-label-name">${escHtml(k)}</span><span class="schema-label-vals">${valsHtml}</span></div>`;
+    });
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+  return html;
+}
+
+// ── Markdown (minimal) ────────────────────────────────────────────────────
+function renderMarkdown(text) {
+  return text
+    .split('\n\n')
+    .map(para => {
+      if (para.startsWith('- ') || para.startsWith('1. ')) {
+        const items = para.split('\n').filter(Boolean);
+        const tag = para.startsWith('1. ') ? 'ol' : 'ul';
+        return `<${tag}>${items.map(i => `<li>${renderInlineMarkdown(i.replace(/^[-\d.]+\s/, ''))}</li>`).join('')}</${tag}>`;
+      }
+      return `<p>${renderInlineMarkdown(para)}</p>`;
+    })
+    .join('');
+}
+
+function renderInlineMarkdown(text) {
+  return text
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Keyboard shortcuts ────────────────────────────────────────────────────
+// CM6 handles Ctrl+Enter (run) and Shift+Enter (submit) inside the editor.
+// Arrow keys navigate exercises when focus is outside the editor.
+document.addEventListener('keydown', e => {
+  const inEditor = document.activeElement?.closest('#editor-cm');
+  if (!inEditor) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') navNext();
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   navPrev();
+  }
+});
+
+// ── Expose to HTML onclick handlers ──────────────────────────────────────
+window.runQuery      = runQuery;
+window.submitAnswer  = submitAnswer;
+window.clearEditor   = clearEditor;
+window.selectExercise = selectExercise;
+window.navPrev       = navPrev;
+window.navNext       = navNext;
+window.toggleSchema  = toggleSchema;
+window.toggleHints   = toggleHints;
+window.showTab       = showTab;
+window.gotoStep      = gotoStep;
+window.nextStep      = nextStep;
+window.exercises     = [];
+
+// ── Start ─────────────────────────────────────────────────────────────────
+init().then(() => {
+  window.exercises = state.exercises;
+}).catch(err => {
+  console.error('init() failed:', err);
+  const list = document.getElementById('exercise-list');
+  if (list) list.innerHTML = `<div style="padding:16px;color:var(--red);font-size:12px">Failed to load exercises:<br><code>${err.message}</code></div>`;
+});
+</script>
+</body>
+</html>

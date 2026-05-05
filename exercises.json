@@ -1,0 +1,810 @@
+[
+  {
+    "id": 1,
+    "title": "Select a Metric",
+    "difficulty": 1,
+    "category": "Selectors",
+    "tags": ["basics"],
+    "description": "The simplest PromQL query is a bare metric name. It returns **every time series** stored under that name.\n\nQuery the `up` metric to see all reporting targets. Each series has a `job` and `instance` label identifying what it represents.\n\n**Task:** Write a query that returns all `up` time series.",
+    "hints": ["Type the metric name exactly: up"],
+    "schema": [
+      {
+        "name": "up",
+        "type": "gauge",
+        "help": "1 = target is up, 0 = target is down",
+        "labels": {
+          "job": ["api-server", "frontend", "database"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000", "db-1:5432"]
+        }
+      }
+    ],
+    "refQuery": "up",
+    "validMode": "labels"
+  },
+  {
+    "id": 2,
+    "title": "Label Filtering",
+    "difficulty": 1,
+    "category": "Selectors",
+    "tags": ["basics", "labels"],
+    "description": "Append `{label=\"value\"}` after a metric name to filter to only matching series.\n\n**Task:** From `http_requests_total`, return only the series where `job` equals `\"api-server\"`.",
+    "hints": ["Append {job=\"api-server\"} directly after the metric name"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "http_requests_total{job=\"api-server\"}",
+    "validMode": "labels"
+  },
+  {
+    "id": 3,
+    "title": "Multiple Label Filters",
+    "difficulty": 1,
+    "category": "Selectors",
+    "tags": ["basics", "labels"],
+    "description": "Comma-separate multiple matchers inside `{}` to filter on several labels at once. All conditions must match (logical AND).\n\n**Task:** From `http_requests_total`, return only the series where `status` is `\"500\"` **and** `method` is `\"GET\"`.",
+    "hints": ["{status=\"500\", method=\"GET\"}"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "http_requests_total{status=\"500\",method=\"GET\"}",
+    "validMode": "labels"
+  },
+  {
+    "id": 4,
+    "title": "Negation Matcher",
+    "difficulty": 1,
+    "category": "Selectors",
+    "tags": ["basics", "labels"],
+    "description": "Use `!=` to **exclude** series where a label equals a value. Use `!~` to exclude by regex.\n\n**Task:** From `http_requests_total`, return all series where `status` is **not** `\"200\"` (i.e., only errors and redirects).",
+    "hints": ["{status!=\"200\"} keeps everything except 200"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "http_requests_total{status!=\"200\"}",
+    "validMode": "labels"
+  },
+  {
+    "id": 5,
+    "title": "Regex Matcher",
+    "difficulty": 1,
+    "category": "Selectors",
+    "tags": ["basics", "regex"],
+    "description": "Use `=~` for regex matching on label values. The pattern must match the **entire** value (anchored).\n\n**Task:** From `node_cpu_seconds_total`, return only the series where `mode` is either `\"user\"` or `\"system\"` (exclude `idle` and `iowait`).",
+    "hints": ["=~ matches by regex: {mode=~\"user|system\"}"],
+    "schema": [
+      {
+        "name": "node_cpu_seconds_total",
+        "type": "counter",
+        "help": "Seconds each CPU has spent in each mode",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "cpu": ["0", "1", "2", "3"],
+          "mode": ["idle", "user", "system", "iowait"]
+        }
+      }
+    ],
+    "refQuery": "node_cpu_seconds_total{mode=~\"user|system\"}",
+    "validMode": "labels"
+  },
+  {
+    "id": 6,
+    "title": "Rate of Change",
+    "difficulty": 2,
+    "category": "Functions",
+    "tags": ["rate", "counters"],
+    "description": "Counters only go up, so querying them raw gives you a huge ever-growing number — not useful. `rate(counter[window])` converts a counter into a **per-second rate of increase**, averaged over the given time window.\n\n**Task:** Calculate the per-second HTTP request rate for all series in `http_requests_total`, using a **5-minute** window.",
+    "hints": ["Syntax: rate(metric_name[duration])", "5 minutes = 5m"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "rate(http_requests_total[5m])",
+    "validMode": "nonzero"
+  },
+  {
+    "id": 7,
+    "title": "Increase Over Time",
+    "difficulty": 2,
+    "category": "Functions",
+    "tags": ["increase", "counters"],
+    "description": "`increase(counter[window])` returns the **total count increase** over the window. Think of it as `rate × window_duration` — a count rather than a rate.\n\n**Task:** Using `http_requests_total`, calculate how many new requests arrived in the last **10 minutes** for each series.",
+    "hints": ["Syntax: increase(metric_name[duration])", "10 minutes = 10m"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "increase(http_requests_total[10m])",
+    "validMode": "nonzero"
+  },
+  {
+    "id": 8,
+    "title": "Sum Aggregation",
+    "difficulty": 2,
+    "category": "Aggregations",
+    "tags": ["sum"],
+    "description": "`sum(expr)` collapses all series returned by an expression into **a single total**. It's typically wrapped around a `rate()` to get a system-wide total throughput.\n\n**Task:** Using `http_requests_total`, calculate the **total combined request rate** (per second) across all jobs, instances, and endpoints using a **5-minute** window. Your answer should return a single number.",
+    "hints": ["Wrap rate() with sum()", "sum(rate(http_requests_total[5m]))"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "sum(rate(http_requests_total[5m]))",
+    "validMode": "scalar"
+  },
+  {
+    "id": 9,
+    "title": "Group By Label",
+    "difficulty": 2,
+    "category": "Aggregations",
+    "tags": ["sum", "by"],
+    "description": "`sum by (label)` sums series that share the same value for `label`, producing **one result per unique label value**. Everything else is dropped.\n\n**Task:** Using `http_requests_total`, calculate the total request rate (per second, 5m window) **broken down by `status` code**. You should get one series per status value (`200`, `404`, `500`).",
+    "hints": ["sum by (label) (expression) — the by clause comes before the inner expression", "sum by (status) (rate(...[5m]))"],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "sum by (status) (rate(http_requests_total[5m]))",
+    "validMode": "labels"
+  },
+  {
+    "id": 10,
+    "title": "Average by Instance",
+    "difficulty": 2,
+    "category": "Aggregations",
+    "tags": ["avg"],
+    "description": "`avg by (label)` computes the **mean value** across all series sharing the same label value.\n\n**Task:** Using `node_memory_bytes`, calculate the average **free** memory (in bytes) per `instance`. Filter to only `type=\"free\"` series, then average by instance.\n\nYou should get one result per instance (6 total).",
+    "hints": ["Filter first: node_memory_bytes{type=\"free\"}", "Then: avg by (instance) (...)"],
+    "schema": [
+      {
+        "name": "node_memory_bytes",
+        "type": "gauge",
+        "help": "Memory in bytes. type=total is total RAM, type=free is available RAM",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "type": ["total", "free"]
+        }
+      }
+    ],
+    "refQuery": "avg by (instance) (node_memory_bytes{type=\"free\"})",
+    "validMode": "labels"
+  },
+  {
+    "id": 11,
+    "title": "Error Rate Percentage",
+    "difficulty": 3,
+    "category": "Arithmetic",
+    "tags": ["division", "percentage"],
+    "description": "You can do arithmetic between two instant vectors. When dividing, Prometheus matches series by their **shared labels** — non-matching series are dropped.\n\n**Task:** Using `http_requests_total`, calculate what percentage of all requests result in a `status=\"500\"` error. Return a **single number** using a **5-minute** window.\n\nFormula: `(500_rate / total_rate) × 100`\n\nUse `sum()` on both sides so that both reduce to a single series with no conflicting labels.",
+    "hints": [
+      "Numerator: sum(rate(http_requests_total{status=\"500\"}[5m]))",
+      "Denominator: sum(rate(http_requests_total[5m]))",
+      "Then: numerator / denominator * 100"
+    ],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "sum(rate(http_requests_total{status=\"500\"}[5m])) / sum(rate(http_requests_total[5m])) * 100",
+    "validMode": "scalar"
+  },
+  {
+    "id": 12,
+    "title": "Memory Usage Percentage",
+    "difficulty": 3,
+    "category": "Arithmetic",
+    "tags": ["arithmetic", "ratio"],
+    "description": "Calculate memory usage percentage per instance.\n\nFormula: `(total − free) / total × 100`\n\n`node_memory_bytes` stores **two separate series per instance**: one with `type=\"total\"` and one with `type=\"free\"`. When you subtract them, Prometheus tries to match series on all labels — but `type` differs, so the match fails by default.\n\nFix this with `ignoring(type)`: it tells Prometheus to match series while **ignoring the `type` label**.\n\n**Task:** Return memory usage % for each of the 6 instances.",
+    "hints": [
+      "Select total RAM: node_memory_bytes{type=\"total\"}",
+      "Select free RAM: node_memory_bytes{type=\"free\"}",
+      "Subtract: node_memory_bytes{type=\"total\"} - ignoring(type) node_memory_bytes{type=\"free\"}",
+      "Then divide by total (also ignoring(type)) and multiply by 100"
+    ],
+    "schema": [
+      {
+        "name": "node_memory_bytes",
+        "type": "gauge",
+        "help": "Memory in bytes. type=total is total RAM, type=free is available RAM",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "type": ["total", "free"]
+        }
+      }
+    ],
+    "refQuery": "(node_memory_bytes{type=\"total\"} - ignoring(type) node_memory_bytes{type=\"free\"}) / ignoring(type) node_memory_bytes{type=\"total\"} * 100",
+    "validMode": "labels"
+  },
+  {
+    "id": 13,
+    "title": "Top K",
+    "difficulty": 3,
+    "category": "Functions",
+    "tags": ["topk"],
+    "description": "`topk(k, expr)` selects the **k series with the highest values** from an expression.\n\n**Task:** Using `http_requests_total`, find the **top 3 instances** by total request rate (per second, 5m window). First sum the rate per instance (collapsing all methods/statuses/endpoints), then select the top 3.\n\nYou should return exactly 3 series, each labeled by `instance`.",
+    "hints": [
+      "Step 1: sum by (instance) (rate(http_requests_total[5m]))",
+      "Step 2: topk(3, that expression)"
+    ],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "topk(3, sum by (instance) (rate(http_requests_total[5m])))",
+    "validMode": "labels"
+  },
+  {
+    "id": 14,
+    "title": "Average Request Latency",
+    "difficulty": 3,
+    "category": "Histograms",
+    "tags": ["histogram", "latency"],
+    "description": "A Prometheus histogram metric generates **three separate metric families** automatically:\n- `_sum` — running total of observed values (seconds)\n- `_count` — running total of observations (requests)\n- `_bucket` — count of observations below each upper bound `le`\n\nAverage latency = `_sum_rate / _count_rate`. Both have the same labels, so division works directly.\n\n**Task:** Calculate the average request latency (in seconds) **per `endpoint`** using a 5-minute window. You should get one result per endpoint.",
+    "hints": [
+      "Numerator: sum by (endpoint) (rate(http_request_duration_seconds_sum[5m]))",
+      "Denominator: sum by (endpoint) (rate(http_request_duration_seconds_count[5m]))",
+      "Divide numerator by denominator"
+    ],
+    "schema": [
+      {
+        "name": "http_request_duration_seconds_sum",
+        "type": "counter",
+        "help": "Total seconds spent serving requests (histogram sum)",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      },
+      {
+        "name": "http_request_duration_seconds_count",
+        "type": "counter",
+        "help": "Total number of requests observed (histogram count)",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "sum by (endpoint) (rate(http_request_duration_seconds_sum[5m])) / sum by (endpoint) (rate(http_request_duration_seconds_count[5m]))",
+    "validMode": "labels"
+  },
+  {
+    "id": 15,
+    "title": "CPU Usage Percentage",
+    "difficulty": 3,
+    "category": "Arithmetic",
+    "tags": ["cpu", "rate", "avg"],
+    "description": "`node_cpu_seconds_total` tracks how many seconds each CPU has spent in each mode. Each instance has **4 CPUs** (cpu=0,1,2,3) and **4 modes** (idle, user, system, iowait).\n\n`rate()` on this counter gives the **fraction of time** spent in each mode per second (0.0–1.0 since each CPU ticks at 1 sec/sec).\n\nFormula: `(1 − avg_idle_rate) × 100`\n- `avg by (instance)` averages across all 4 CPUs for each instance\n- `1 − idle_fraction` = fraction of time NOT idle\n\n**Task:** Return CPU usage % for each of the 6 instances in `node_cpu_seconds_total`.",
+    "hints": [
+      "Get idle rate: rate(node_cpu_seconds_total{mode=\"idle\"}[5m])",
+      "Average across CPUs: avg by (instance) (that expression)",
+      "Convert to %: (1 - ...) * 100"
+    ],
+    "schema": [
+      {
+        "name": "node_cpu_seconds_total",
+        "type": "counter",
+        "help": "Seconds each CPU has spent in each mode",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "cpu": ["0", "1", "2", "3"],
+          "mode": ["idle", "user", "system", "iowait"]
+        }
+      }
+    ],
+    "refQuery": "(1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))) * 100",
+    "validMode": "labels"
+  },
+  {
+    "id": 16,
+    "title": "95th Percentile Latency",
+    "difficulty": 4,
+    "category": "Histograms",
+    "tags": ["histogram", "quantile", "p95"],
+    "description": "`histogram_quantile(φ, buckets)` estimates quantiles from histogram bucket data.\n\nEach bucket series in `http_request_duration_seconds_bucket` has a `le` label (\"less than or equal\") — the upper bound of that bucket in seconds. The function needs these buckets **grouped by `le`** plus any labels you want to preserve in the output.\n\n**Task:** Calculate the **p95 request latency per `endpoint`** using a 5-minute window.\n\nRequired steps:\n1. `rate()` the `_bucket` metric over 5m\n2. `sum by (le, endpoint)` — **`le` must be kept** or the function won't work\n3. Wrap with `histogram_quantile(0.95, ...)`",
+    "hints": [
+      "histogram_quantile(0.95, sum by (le, endpoint) (rate(metric_bucket[5m])))",
+      "The metric name ends in _bucket",
+      "le is the bucket upper bound — always include it in the by() clause"
+    ],
+    "schema": [
+      {
+        "name": "http_request_duration_seconds_bucket",
+        "type": "counter",
+        "help": "Histogram bucket counts. le = upper bound in seconds",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"],
+          "le": ["0.005", "0.01", "0.025", "0.05", "0.1", "0.25", "0.5", "1", "2.5", "5", "+Inf"]
+        }
+      }
+    ],
+    "refQuery": "histogram_quantile(0.95, sum by (le, endpoint) (rate(http_request_duration_seconds_bucket[5m])))",
+    "validMode": "labels"
+  },
+  {
+    "id": 17,
+    "title": "Filter with Threshold",
+    "difficulty": 4,
+    "category": "Filtering",
+    "tags": ["filter", "comparison"],
+    "description": "In PromQL, comparison operators (`>`, `<`, `>=`, `<=`, `==`, `!=`) **filter** an instant vector — series where the condition is **false are dropped entirely** from the result.\n\nThis is different from most languages where `>` returns true/false. In PromQL it returns the original value or nothing.\n\n**Task:** Using `node_memory_bytes`, return only the instances where memory usage is **above 60%**. Build the same `(total - free) / total * 100` expression from exercise 12, then append `> 60` to filter.\n\nBased on our dataset, only the heavily-loaded instances should appear.",
+    "hints": [
+      "Build memory usage % (exercise 12 expression)",
+      "Then add > 60 at the end to filter",
+      "db-1 uses ~84% memory, api-2 uses ~75% — expect those to show up"
+    ],
+    "schema": [
+      {
+        "name": "node_memory_bytes",
+        "type": "gauge",
+        "help": "Memory in bytes. type=total is total RAM, type=free is available RAM",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "type": ["total", "free"]
+        }
+      }
+    ],
+    "refQuery": "(node_memory_bytes{type=\"total\"} - ignoring(type) node_memory_bytes{type=\"free\"}) / ignoring(type) node_memory_bytes{type=\"total\"} * 100 > 60",
+    "validMode": "labels"
+  },
+  {
+    "id": 18,
+    "title": "Per-Job Error Rate Threshold",
+    "difficulty": 4,
+    "category": "Filtering",
+    "tags": ["filter", "rate", "per-job"],
+    "description": "Combine aggregation, arithmetic, and filtering into one expression.\n\n**Task:** Using `http_requests_total`, find which **jobs** have a `status=\"500\"` error rate **exceeding 2%**. Return one series per qualifying job.\n\nSteps:\n1. Compute 500-error rate **per job**: `sum by (job) (rate(...{status=\"500\"}[5m]))`\n2. Compute total rate **per job**: `sum by (job) (rate(...[5m]))`\n3. Divide to get ratio, multiply by 100 for %\n4. Filter with `> 2`\n\nBoth sides are already grouped by `job`, so no `ignoring()` needed.",
+    "hints": [
+      "Numerator: sum by (job) (rate(http_requests_total{status=\"500\"}[5m]))",
+      "Denominator: sum by (job) (rate(http_requests_total[5m]))",
+      "Then: (num / denom) * 100 > 2"
+    ],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "(sum by (job) (rate(http_requests_total{status=\"500\"}[5m])) / sum by (job) (rate(http_requests_total[5m]))) * 100 > 2",
+    "validMode": "labels"
+  },
+  {
+    "id": 19,
+    "title": "Subquery: Max Rate Over 30m",
+    "difficulty": 4,
+    "category": "Advanced",
+    "tags": ["subquery", "over_time"],
+    "description": "Normally `rate()` and similar functions require a **range vector** (e.g. `metric[5m]`). But what if you want to apply a range function to an **expression** over time?\n\nSubqueries let you do this: `func_over_time(instant_expr[range:step])` evaluates `instant_expr` repeatedly across the range, producing a synthetic range vector.\n\n**Task:** Using `http_requests_total`, find the **peak total request rate** observed in the **last 30 minutes**, sampled every **1 minute**.\n\n- Inner expression: `sum(rate(http_requests_total[5m]))` — total req/s right now\n- Outer: `max_over_time(...[30m:1m])` — max of that value over 30m",
+    "hints": [
+      "max_over_time(expr[30m:1m]) — range:step syntax",
+      "Inner expr: sum(rate(http_requests_total[5m]))",
+      "Combine: max_over_time(sum(rate(http_requests_total[5m]))[30m:1m])"
+    ],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "max_over_time(sum(rate(http_requests_total[5m]))[30m:1m])",
+    "validMode": "scalar"
+  },
+  {
+    "id": 20,
+    "title": "Vector Matching with on()",
+    "difficulty": 4,
+    "category": "Advanced",
+    "tags": ["joining", "on"],
+    "description": "Binary operations between two instant vectors match series on **all shared labels** by default. If the label sets differ, use `on(labels)` to restrict matching to specific labels only.\n\n**Task:** Calculate **requests per byte of RAM** per instance — a rough efficiency metric.\n\nFormula: `total_request_rate_per_instance / memory_total_per_instance`\n\nThe problem: after `sum by (instance)`, the request rate series only has `instance`. The memory series has `instance` + `type`. Use `on(instance)` so Prometheus matches them only on `instance`, ignoring extra labels.\n\n**Note:** Also add `{type=\"total\"}` to the memory selector to avoid ambiguity.",
+    "hints": [
+      "Numerator: sum by (instance) (rate(http_requests_total[5m]))",
+      "Denominator: node_memory_bytes{type=\"total\"}",
+      "Join: numerator / on(instance) denominator"
+    ],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      },
+      {
+        "name": "node_memory_bytes",
+        "type": "gauge",
+        "help": "Memory in bytes. type=total is total RAM, type=free is available RAM",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "type": ["total", "free"]
+        }
+      }
+    ],
+    "refQuery": "sum by (instance) (rate(http_requests_total[5m])) / on(instance) node_memory_bytes{type=\"total\"}",
+    "validMode": "labels"
+  },
+  {
+    "id": 21,
+    "title": "Understanding Histograms",
+    "difficulty": 2,
+    "category": "Histograms",
+    "tags": ["histogram", "concepts", "guided"],
+    "description": "A **histogram** in Prometheus is not one metric — it's a *family* of counters that together describe a distribution of observed values (typically request latencies).\n\nEvery histogram produces **three** metric names, all with the same base name plus a suffix:\n\n- `_count` — how many observations have been made\n- `_sum` — the running total of all observed values\n- `_bucket` — cumulative counts split by an upper-bound label `le` (\"less than or equal\")\n\nThis lesson walks through each piece so you can see how they fit together.",
+    "hints": [
+      "Each step checks a specific query — run it, see the shape of the data, then submit to advance.",
+      "Remember: _count and _sum are plain counters. Use rate() to get a per-second value."
+    ],
+    "schema": [
+      {
+        "name": "http_request_duration_seconds_count",
+        "type": "counter",
+        "help": "Number of requests observed (the histogram's count)",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      },
+      {
+        "name": "http_request_duration_seconds_sum",
+        "type": "counter",
+        "help": "Total seconds spent serving requests (the histogram's sum)",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      },
+      {
+        "name": "http_request_duration_seconds_bucket",
+        "type": "counter",
+        "help": "Cumulative count of requests at or below each bucket boundary 'le'",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"],
+          "le": ["0.005", "0.01", "0.025", "0.05", "0.1", "0.25", "0.5", "1", "2.5", "5", "+Inf"]
+        }
+      }
+    ],
+    "refQuery": "sum by (endpoint) (rate(http_request_duration_seconds_count[5m]))",
+    "validMode": "labels",
+    "steps": [
+      {
+        "title": "The count",
+        "content": "**`_count`** tracks how many requests have been observed so far. It is a plain counter — one series per label combination, the value only goes up.\n\nRun this query to see the raw counter:\n\n`http_request_duration_seconds_count`\n\nYou'll get one series per (job, instance, endpoint) combo. The values are totals since the process started. Submit to continue.",
+        "refQuery": "http_request_duration_seconds_count",
+        "validMode": "labels",
+        "placeholder": "http_request_duration_seconds_count"
+      },
+      {
+        "title": "The sum",
+        "content": "**`_sum`** is the running total of the *observed values* themselves — for a latency histogram that's total seconds spent serving requests. Also a plain counter.\n\nDividing `_sum / _count` instantly is meaningless (those are lifetime totals). To get the **average latency over the last 5 minutes** we need `rate()` on both first.\n\nSubmit `http_request_duration_seconds_sum` to see the raw running total.",
+        "refQuery": "http_request_duration_seconds_sum",
+        "validMode": "labels",
+        "placeholder": "http_request_duration_seconds_sum"
+      },
+      {
+        "title": "Per-second request rate",
+        "content": "`rate(x_count[5m])` gives **requests per second** over the last 5 minutes per series. This is usually what you want on a dashboard — not the raw counter.\n\nRun `rate(http_request_duration_seconds_count[5m])` — still one series per (job, instance, endpoint), but now the values are per-second rates (small numbers, e.g. 1–5).",
+        "refQuery": "rate(http_request_duration_seconds_count[5m])",
+        "validMode": "nonzero",
+        "placeholder": "rate(http_request_duration_seconds_count[5m])"
+      },
+      {
+        "title": "The buckets",
+        "content": "**`_bucket`** has an extra label `le` (upper bound in seconds). Each bucket series counts requests whose latency was ≤ that bound. Buckets are **cumulative** — every request that lands in `le=0.1` also counts in `le=0.25`, `le=0.5`, … up to `le=+Inf`.\n\nThat means:\n- `_bucket{le=\"+Inf\"}` equals `_count` by definition.\n- `_bucket{le=\"0.1\"}` = requests served in under 100ms.\n\nRun `http_request_duration_seconds_bucket{le=\"0.1\"}` to see just one slice of the distribution.",
+        "refQuery": "http_request_duration_seconds_bucket{le=\"0.1\"}",
+        "validMode": "labels",
+        "placeholder": "http_request_duration_seconds_bucket{le=\"0.1\"}"
+      },
+      {
+        "title": "Putting it together",
+        "content": "You've seen all three pieces. For the final check, compute the **per-endpoint request rate** using the histogram's count metric and a 5-minute window. Aggregate away job and instance so you get one value per endpoint.\n\nHint: `sum by (endpoint) (rate(…_count[5m]))`.",
+        "refQuery": "sum by (endpoint) (rate(http_request_duration_seconds_count[5m]))",
+        "validMode": "labels"
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "title": "Instant vs Range Vectors",
+    "difficulty": 2,
+    "category": "Time Windows",
+    "tags": ["concepts", "range", "interval", "guided"],
+    "description": "Three different \"time\" concepts trip up new PromQL users:\n\n- **Scrape interval** — how often Prometheus *ingests* data (here: every 15s). You never set this in a query; it's a configuration thing.\n- **Range selector** `[5m]` — how far *back* a function looks when it runs. This is the lookback window, and it's what people usually mean when they say \"interval\" in a query.\n- **Step / resolution** — how often the query engine *evaluates* your expression when drawing a graph. That's a Grafana/PromQL concern, not part of the query text.\n\nThis lesson focuses on the first two and the difference between an **instant vector** (one value per series, right now) and a **range vector** (many values per series, covering a window).",
+    "hints": [
+      "Bare metric → instant vector. `metric[1m]` → range vector.",
+      "Functions like rate(), increase(), and avg_over_time() require a range vector.",
+      "Aggregations like sum(), avg(), max() operate on instant vectors."
+    ],
+    "schema": [
+      {
+        "name": "up",
+        "type": "gauge",
+        "help": "1 = target up, 0 = down",
+        "labels": {
+          "job": ["api-server", "frontend", "database"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000", "db-1:5432"]
+        }
+      },
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "sum by (job) (rate(http_requests_total[5m]))",
+    "validMode": "nonzero",
+    "steps": [
+      {
+        "title": "An instant vector",
+        "content": "Query `up`. This returns an **instant vector**: one sample per series, evaluated at the current moment. Each row in the result table is one series.",
+        "refQuery": "up",
+        "validMode": "labels",
+        "placeholder": "up"
+      },
+      {
+        "title": "A range vector",
+        "content": "Now append `[1m]` to the same metric: `up[1m]`.\n\nThis is a **range vector** — each series carries *all the samples from the last 60 seconds*. You can't render that directly in an instant table (the UI here shows the last sample for convenience), but functions like `rate()` and `avg_over_time()` consume range vectors and collapse them back into instant vectors.\n\n(No check on this step — just read and click Next.)",
+        "content_note": "no refQuery"
+      },
+      {
+        "title": "Window matters",
+        "content": "The synthetic data here has a *traffic spike 2 minutes ago*: rates went from 0.8× baseline to 1.5× baseline. That makes window size directly visible.\n\nRun `rate(http_requests_total{job=\"api-server\", endpoint=\"/api/users\", method=\"GET\", status=\"200\"}[1m])` — the 1-minute rate sees only the post-spike traffic.\n\nThen try the same with `[5m]`: you'll see a noticeably *smaller* value because the 5-minute window averages in the pre-spike period.\n\nFor this step, submit the 1-minute version.",
+        "refQuery": "rate(http_requests_total{job=\"api-server\", endpoint=\"/api/users\", method=\"GET\", status=\"200\"}[1m])",
+        "validMode": "nonzero",
+        "placeholder": "rate(http_requests_total{job=\"api-server\", endpoint=\"/api/users\", method=\"GET\", status=\"200\"}[1m])"
+      },
+      {
+        "title": "Same query, longer window",
+        "content": "Now the 5-minute version: `rate(http_requests_total{job=\"api-server\", endpoint=\"/api/users\", method=\"GET\", status=\"200\"}[5m])`.\n\nThe labels are identical, the values are different. This is why picking a window is a tradeoff:\n- **Short window** (1m) → reactive, spiky, noisy.\n- **Long window** (5m+) → smooth, lagging, misses brief incidents.\n\nYou'll typically match the window to your Prometheus *scrape interval* × at least 4 — so with a 15s scrape, 1m is the floor.",
+        "refQuery": "rate(http_requests_total{job=\"api-server\", endpoint=\"/api/users\", method=\"GET\", status=\"200\"}[5m])",
+        "validMode": "nonzero",
+        "placeholder": "rate(http_requests_total{job=\"api-server\", endpoint=\"/api/users\", method=\"GET\", status=\"200\"}[5m])"
+      },
+      {
+        "title": "Aggregating the 5m rate",
+        "content": "Putting it together: compute the total request rate **per job** using a 5-minute window. This is the classic dashboard query.\n\nFormula: `sum by (job) (rate(http_requests_total[5m]))`."
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "title": "Aggregating Series vs Aggregating Aggregations",
+    "difficulty": 3,
+    "category": "Aggregations",
+    "tags": ["concepts", "rate", "sum", "guided"],
+    "description": "A very common PromQL mistake: aggregating a counter *before* taking the rate. The order matters, and getting it backwards produces dramatically wrong numbers — or no numbers at all — when counters reset.\n\n**Rule of thumb**: always `rate()` first (per-series), then aggregate (`sum`, `avg`, …) over the result.\n\nThis lesson shows why.",
+    "hints": [
+      "rate() and increase() need per-series history to handle counter resets correctly.",
+      "sum(counter) collapses many series into one — and loses all the per-series reset information.",
+      "If you've written rate(sum(...)[5m:]), something has probably gone wrong."
+    ],
+    "schema": [
+      {
+        "name": "http_requests_total",
+        "type": "counter",
+        "help": "Total HTTP requests received",
+        "labels": {
+          "job": ["api-server", "frontend"],
+          "instance": ["api-1:8080", "api-2:8080", "api-3:8080", "fe-1:3000", "fe-2:3000"],
+          "method": ["GET", "POST", "DELETE"],
+          "status": ["200", "404", "500"],
+          "endpoint": ["/api/users", "/api/orders", "/api/products", "/"]
+        }
+      }
+    ],
+    "refQuery": "sum by (job) (rate(http_requests_total[5m]))",
+    "validMode": "nonzero",
+    "steps": [
+      {
+        "title": "Per-series rates",
+        "content": "Start with `rate(http_requests_total[5m])`. This gives you **one rate per underlying series** — one per (job, instance, method, status, endpoint) combination. That can be a lot of rows.\n\nThe crucial point: `rate()` computes per-series, so it sees each counter's history independently. When an instance restarts and its counter resets to zero, `rate()` detects the reset and handles it correctly for *that* series.",
+        "refQuery": "rate(http_requests_total[5m])",
+        "validMode": "nonzero",
+        "placeholder": "rate(http_requests_total[5m])"
+      },
+      {
+        "title": "Rate first, then sum",
+        "content": "Now aggregate the per-series rates: `sum by (job) (rate(http_requests_total[5m]))`.\n\nTwo series → one series per job. Each value is the total requests-per-second for that job. This is the correct pattern.\n\nRun it and submit.",
+        "refQuery": "sum by (job) (rate(http_requests_total[5m]))",
+        "validMode": "nonzero",
+        "placeholder": "sum by (job) (rate(http_requests_total[5m]))"
+      },
+      {
+        "title": "Why not the other order?",
+        "content": "It is tempting to write `rate(sum by (job) (http_requests_total)[5m:])` — \"sum first, then rate\". **Don't.**\n\nTwo problems:\n\n1. `sum()` only works on *instant* vectors, not counters over time, so the syntax requires a subquery `[5m:]`.\n2. Once summed, counter resets from individual instances get mashed together. If `api-1` restarts, the *combined* counter briefly drops — and `rate()` on the combined series sees a giant negative slope, which it treats as a single reset at the wrong magnitude. The result is wrong, often spectacularly.\n\n*`rate()` of a per-series counter is well-defined. `rate()` of an aggregate of multiple counters is not.* There's no check on this step — click Next.",
+        "content_note": "no refQuery"
+      },
+      {
+        "title": "avg vs average of rates",
+        "content": "The same ordering question applies to `avg`. To get the average request rate *per instance*:\n\n`avg by (job) (rate(http_requests_total[5m]))`\n\nNote we `rate()` first (per full label set), then average. Writing `avg(http_requests_total)` before `rate()` would have the same reset-mixing problem as `sum`.\n\nSubmit the correct per-job average below.",
+        "refQuery": "avg by (job) (rate(http_requests_total[5m]))",
+        "validMode": "nonzero",
+        "placeholder": "avg by (job) (rate(http_requests_total[5m]))"
+      },
+      {
+        "title": "Final",
+        "content": "Write the **correct** total request rate per job using a 5-minute window. (Rate first, sum second.)"
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "title": "Recording Rules",
+    "difficulty": 3,
+    "category": "Operations",
+    "tags": ["concepts", "rules", "operations", "guided"],
+    "description": "A **recording rule** pre-computes a query and stores the result as a new time series. Rules live in Prometheus configuration, not in PromQL — but understanding them is essential for writing efficient dashboards and alerts.\n\nThis lesson walks through what rules are, when to use them, and has you write the expression a rule would evaluate.",
+    "hints": [
+      "Recording rules store the *result* of a query as a new metric — they don't change how you query existing metrics.",
+      "Naming convention: level:metric:operations — e.g. job:http_requests:rate5m."
+    ],
+    "schema": [
+      {
+        "name": "node_cpu_seconds_total",
+        "type": "counter",
+        "help": "Seconds each CPU spent in each mode",
+        "labels": {
+          "instance": ["api-1:9100", "api-2:9100", "api-3:9100", "fe-1:9100", "fe-2:9100", "db-1:9100"],
+          "cpu": ["0", "1", "2", "3"],
+          "mode": ["idle", "user", "system", "iowait"]
+        }
+      }
+    ],
+    "refQuery": "1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))",
+    "validMode": "labels",
+    "steps": [
+      {
+        "title": "What is a recording rule?",
+        "content": "A recording rule is a chunk of YAML that tells Prometheus to evaluate a PromQL expression on a schedule (usually every 15–60s) and save the result as a **new metric**. Example:\n\n```\ngroups:\n- name: http\n  interval: 30s\n  rules:\n  - record: job:http_requests:rate5m\n    expr: sum by (job) (rate(http_requests_total[5m]))\n```\n\nAfter Prometheus loads this, you can query `job:http_requests:rate5m` directly — no rate, no sum, no 5m window in the query. It behaves like any other metric.\n\nThis step has no check — click Next.",
+        "content_note": "no refQuery"
+      },
+      {
+        "title": "Run the underlying expression",
+        "content": "Before you encode something as a rule, you run it as a query. The example rule's `expr` is `sum by (job) (rate(http_requests_total[5m]))`.\n\nRun it and submit. The values you see are what the rule would store as series named `job:http_requests:rate5m` after every evaluation.",
+        "refQuery": "sum by (job) (rate(http_requests_total[5m]))",
+        "validMode": "nonzero",
+        "placeholder": "sum by (job) (rate(http_requests_total[5m]))"
+      },
+      {
+        "title": "Why bother?",
+        "content": "Three practical reasons to promote a query into a recording rule:\n\n1. **Cost** — dashboards that re-run `sum by (job) (rate(...)[5m])` every time a user loads them are expensive. A rule computes it once per interval, not once per page view.\n2. **Alert latency** — alerting rules that depend on expensive queries evaluate faster when the heavy lifting is pre-computed.\n3. **Consistency** — everyone uses the same name, same window, same aggregation. No more dashboard drift.\n\nDownside: you pay storage for the new series and the rule itself can be wrong. Rules don't replace learning PromQL — they build on it.\n\n(No check — click Next.)",
+        "content_note": "no refQuery"
+      },
+      {
+        "title": "Naming conventions",
+        "content": "The Prometheus community uses a three-part naming scheme for recorded metrics:\n\n`level:metric:operations`\n\n- **level** — the labels *still present* after aggregation (e.g. `job`, `instance`, `cluster`).\n- **metric** — the underlying metric, usually without its `_total` suffix.\n- **operations** — what was done to it, in application order (e.g. `rate5m`, `sum`, `avg`).\n\nExamples:\n- `job:http_requests:rate5m` — aggregated to job, rate over 5m.\n- `instance:node_cpu:ratio_avg5m` — averaged per instance, ratio form.\n\nGood naming makes recorded series self-documenting.\n\n(No check — click Next.)",
+        "content_note": "no refQuery"
+      },
+      {
+        "title": "Write the expression",
+        "content": "You're adding a recording rule called **`instance:cpu:usage_ratio`**. The intent: \"for each instance, what fraction of CPU time is not idle (averaged across all of that instance's CPUs) over the last 5 minutes?\"\n\nWrite the `expr` value. Expected shape:\n\n`1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))`\n\nYou get a ratio (0.0–1.0) per instance — a good candidate to record once and query many times."
+      }
+    ]
+  }
+]

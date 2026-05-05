@@ -1,0 +1,21 @@
+{
+  "name": "promql-trainer-frontend",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/editor.js --bundle --outfile=../static/editor.bundle.js --format=esm --minify",
+    "watch": "esbuild src/editor.js --bundle --outfile=../static/editor.bundle.js --format=esm --sourcemap"
+  },
+  "devDependencies": {
+    "esbuild": "^0.23.0"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.0.0",
+    "@codemirror/commands": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/theme-one-dark": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@prometheus-io/codemirror-promql": "^0.54.0",
+    "codemirror": "^6.0.0"
+  }
+}
